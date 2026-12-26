@@ -18,7 +18,7 @@
 <body>
 <div class="stage">
   <aside class="panel panel-left" id="controls">
-    <div class="ver" role="group" aria-label="데모 버전"><a href="../" data-ver="s">수연 버전<small>피그마 그대로</small></a><a class="on" href="./" aria-current="page">원래 버전<small>노란 막대 끌기 · 수량 조작</small></a></div>
+    <div class="ver" role="group" aria-label="데모 버전"><a href="../index.html" data-ver="s">수연 버전<small>피그마 그대로</small></a><a class="on" href="./" aria-current="page">원래 버전<small>노란 막대 끌기 · 수량 조작</small></a></div>
     <script>document.addEventListener("click",(e)=>{const a=e.target.closest(".ver a[data-ver]");if(!a)return;const p=new URLSearchParams(location.hash.slice(1)),q=new URLSearchParams();["T","slot","acct","dark"].forEach((k)=>{if(p.get(k))q.set(k,p.get(k));});a.href=a.getAttribute("href").split("#")[0]+(String(q)?"#"+q:"");});</script>
     <div class="panel-brand">
       <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#008C82"/><path d="M20.5 7.5a9.5 9.5 0 1 0 4 15.8 8 8 0 1 1-4-15.8z" fill="#FFD95A"/></svg>

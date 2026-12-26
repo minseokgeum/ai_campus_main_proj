@@ -4,6 +4,7 @@
   "functions": {
     "api/index.py": { "includeFiles": "{core/**,data/**}", "maxDuration": 10 }
   },
+  "redirects": [{ "source": "/", "destination": "/orig/", "permanent": false }],
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index?__p=$1" }],
   "headers": [{ "source": "/js/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] },
               { "source": "/orig/js/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] }]
