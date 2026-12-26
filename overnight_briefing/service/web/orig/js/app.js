@@ -44,11 +44,11 @@ function model() {
 /* ───── 실시간: 지금 한국 시각에 맞춰 날짜·슬롯을 고른다 ───── */
 const kst = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, weekday: "short" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
   return { T: p.year + p.month + p.day, hm: (+p.hour % 24) * 100 + +p.minute, hhmm: `${String(+p.hour % 24).padStart(2, "0")}:${p.minute}`, wd: p.weekday }; };
-function nextMorning(k) {                       // 밤에 모으는 기사가 들어갈 아침(주말은 월요일로, 휴장일은 따지지 않음)
-  const d = new Date(Date.UTC(+k.T.slice(0, 4), +k.T.slice(4, 6) - 1, +k.T.slice(6)));
+function nextMorning(k) {                       // 밤에 모으는 기사가 들어갈 아침. 주말과 휴장일(core/extras.py holidays)은 건너뛴다
+  const d = new Date(Date.UTC(+k.T.slice(0, 4), +k.T.slice(4, 6) - 1, +k.T.slice(6))), ymd = () => d.toISOString().slice(0, 10).replace(/-/g, "");
   if (k.hm >= 1800) d.setUTCDate(d.getUTCDate() + 1);
-  while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
-  const T = d.toISOString().slice(0, 10).replace(/-/g, "");
+  while ([0, 6].includes(d.getUTCDay()) || (S.meta.holidays || []).includes(ymd())) d.setUTCDate(d.getUTCDate() + 1);
+  const T = ymd();
   return { T, label: `${+T.slice(4, 6)}월 ${+T.slice(6)}일 (${"일월화수목금토"[d.getUTCDay()]})` };
 }
 function liveTarget() {
@@ -64,12 +64,17 @@ async function goLive() {
   const t = liveTarget(); S.liveMode = true; S.pending = t.pending; S.slot = t.slot;
   await load(t.T);
 }
+async function reloadDay() {                    // 같은 화면을 열어 둔 채로 새 값 받기(09:10에 다시 확인한 시작가, 장 마감 뒤 종가). 받는 사이 날짜·시각·계좌를 바꿨으면 버린다
+  const at = () => [S.T, S.slot, S.acct].join(), was = at();
+  const [base, pf] = await Promise.all([getJSON(`${API}/day/${S.T}?slot=${S.slot}`), fetchPf(S.T)]);
+  if (at() === was) { S.base = base; S.day = compose(base, pf); render(true); }
+}
 async function refreshLive() {                  // 5분마다: 새 날짜·새 기사가 올라왔는지
   try {
     const [m, lf] = await Promise.all([getJSON(`${API}/meta`), getJSON(`${API}/live`)]); S.meta = m; S.liveFeed = lf; fillDays();
     if (!S.liveMode) return;
     const t = liveTarget();
-    if (t.T !== S.T || t.slot !== S.slot || !!t.pending !== !!S.pending) { S.pending = t.pending; S.slot = t.slot; await load(t.T); } else renderScreen(true);
+    if (t.T !== S.T || t.slot !== S.slot || !!t.pending !== !!S.pending) { S.pending = t.pending; S.slot = t.slot; await load(t.T); } else { S.pending = t.pending; await reloadDay(); }
   } catch { /* 다음에 다시 */ }
 }
 
@@ -91,8 +96,9 @@ function renderShell() {
   $("#ctl-day").value = S.preview ? "night" : S.liveMode ? "live" : S.T; $("#ctl-acct").value = S.acct;
   $("#src").textContent = S.meta.mode === "live" ? "실제 자료(매일 갱신)를 바로 읽는 중" : "배포용 스냅샷을 읽는 중";
   const r = d.record, s8 = r.sealed["0811"], s7 = r.sealed["0730"];
-  $("#record").innerHTML = r.kind === "live"
-    ? ((s7 || s8 || {}).before_open ? `<span class="tag sealed">장 전 고정 기록</span><b>개장 전에 고정해 둔 예상</b>07:30 카드 ${s7 ? s7.issued : "–"} · 08:11 카드 ${s8 ? s8.issued : "–"} 발행${r.open_at ? ` · 시작가 ${r.open_at} 받음` : ""}`
+  $("#record").innerHTML = r.kind === "live" && !s7 && !s8
+    ? `<span class="tag late">예상 없음</span><b>이 날은 아침 예상을 만들지 않았어요</b>${esc(d.no_pred || "")}`   // 12/26: 0종목이던 날(12/16·12/22)이 '개장 전에 고정한 예상'으로 나오던 문제
+    : r.kind === "live" ? ((s7 || s8 || {}).before_open ? `<span class="tag sealed">장 전 고정 기록</span><b>개장 전에 고정해 둔 예상</b>07:30 카드 ${s7 ? s7.issued : "–"} · 08:11 카드 ${s8 ? s8.issued : "–"} 발행${r.open_at ? ` · 시작가 ${r.open_at} 받음` : ""}`
       : `<span class="tag late">개장 뒤 발행</span><b>장 전에 고정한 기록이 아니에요</b>카드가 ${s7 ? s7.issued : "–"}·${s8 ? s8.issued : "–"}에 발행됐어요. 입력은 장 전 자료만 썼어요.${r.open_at ? ` 시작가는 ${r.open_at}에 받았어요.` : ""}`)
     : r.kind === "forward" && (s7 || s8) && (s7 || s8).before_open ? `<span class="tag sealed">개장 전 발행</span><b>${r.same_as_sealed ? "개장 전에 고정해 둔 예상과 같은 숫자" : "개장 전에 발행한 예상을 다시 계산한 숫자"}</b>07:30 카드 ${s7 ? s7.issued : "–"} · 08:11 카드 ${s8 ? s8.issued : "–"} 발행(개장 전).${r.same_as_sealed ? " 장 마감 뒤 같은 규칙으로 다시 계산해도 같았어요." : " 화면 숫자는 장 마감 뒤 확정된 자료로 같은 규칙을 다시 계산한 값이에요."}`
     : r.kind === "forward" && (s7 || s8) ? `<span class="tag late">개장 뒤 발행</span><b>장 전에 고정한 기록이 아니에요</b>카드가 ${s7 ? s7.issued : "–"}·${s8 ? s8.issued : "–"}에 발행됐어요.${r.same_as_sealed ? " 장 마감 뒤 같은 규칙으로 다시 계산해도 숫자가 같았어요." : ""}`

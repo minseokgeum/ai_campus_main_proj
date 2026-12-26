@@ -165,6 +165,7 @@ export function brief(m, d, st) {
 export const foot = (d) => `<div class="foot">예상 가격대는 지난 비슷한 아침들에 실제 시작가가 들어온 폭으로 만든 참고 값이에요. 약속이나 수익 보장이 아니고, 사고팔라는 권유도 아니에요.<br>${esc(recordLine(d))}</div>`;
 export function recordLine(d) {
   const r = d.record, s = r.sealed["0811"] || r.sealed["0730"];
+  if (r.kind === "live" && !s) return "이 날은 아침 예상을 만들지 않았어요.";
   if (r.kind === "live") return s && s.before_open ? `이 예상은 ${s.issued}(개장 전)에 고정해 둔 기록이에요.` : `이 예상은 ${s ? s.issued : ""}에 발행돼 장 전에 고정한 기록은 아니에요.`;
   if (r.kind === "forward" && s && s.before_open) return r.same_as_sealed ? `이 예상은 ${s.issued}(개장 전)에 고정해 둔 기록과 같은 숫자예요.` : `이 예상은 ${s.issued}(개장 전)에 발행했고, 화면 숫자는 장 마감 뒤 확정된 자료로 같은 규칙을 다시 계산한 값이에요.`;
   if (r.kind === "forward" && s) return `이 예상은 ${s.issued}에 발행돼 장 전에 고정한 기록은 아니에요.${r.same_as_sealed ? " 장 마감 뒤 다시 계산해도 같았어요." : ""}`;
@@ -373,22 +374,27 @@ export function draftRows(draft) {
     <button class="rm" data-act="rmdraft" data-code="${h.code}" aria-label="${esc(h.name)} 빼기">${I.x}</button></div>`).join("");
 }
 
-function holdingsCard(m, d) {
-  const total = m.baseValue;
-  const rows = m.rows.map((r) => { const v = r.h.q * r.s.pc, pl = r.h.avg ? (r.s.pc - r.h.avg) * r.h.q : null;
-    return `<button class="hrow" data-act="stock" data-code="${r.s.code}"><span class="nm"><b>${esc(r.s.name)}</b><small>${num(r.h.q)}주${r.h.avg ? ` · 평균 단가 ${num(r.h.avg)}원` : ""}</small><small>오늘 예상 <span class="${tone(r.s.H)}">${pct(r.s.H)}</span></small></span>
-      <span class="amt"><b>${won(v, false)}</b>${pl != null ? `<small class="${tone(pl)}">${won(pl)} (${pct(r.s.pc / r.h.avg - 1)})</small>` : ""}<small>비중 ${total ? Math.round((v / total) * 100) : 0}%</small></span></button>`; }).join("");
+/** 보유 금액에 쓸 [종가, 날짜]. 다음 아침을 준비하는 동안(장 마감 뒤·주말·휴장일)은 마지막 거래일 종가, 아침에는 예상의 기준 종가(12/26: 토요일에 하루 전 종가로 계산하던 문제) */
+const closeOf = (r, st) => (st.liveMode && st.pending && r.s.last ? r.s.last : [r.s.pc, r.s.pc_date]);
+const closeDay = (m, st) => m.rows.map((r) => closeOf(r, st)[1] || "").sort().pop() || "";
+const closeWord = (m, d, st) => `${st.liveMode && st.pending && closeDay(m, st) ? dlabel(closeDay(m, st)) : dayWord(closeDay(m, st), d.T)} 종가 기준`;
+function holdingsCard(m, d, st) {
+  const day = closeDay(m, st), next = st.liveMode && st.pending, total = m.rows.reduce((a, r) => a + r.h.q * closeOf(r, st)[0], 0);
+  const rows = m.rows.map((r) => { const [pc, on] = closeOf(r, st), v = r.h.q * pc, pl = r.h.avg ? (pc - r.h.avg) * r.h.q : null;
+    return `<button class="hrow" data-act="stock" data-code="${r.s.code}"><span class="nm"><b>${esc(r.s.name)}</b><small>${num(r.h.q)}주${r.h.avg ? ` · 평균 단가 ${num(r.h.avg)}원` : ""}${on !== day ? ` · ${dlabel(on)} 종가` : ""}</small>${next ? "" : `<small>오늘 예상 <span class="${tone(r.s.H)}">${pct(r.s.H)}</span></small>`}</span>
+      <span class="amt"><b>${won(v, false)}</b>${pl != null ? `<small class="${tone(pl)}">${won(pl)} (${pct(pc / r.h.avg - 1)})</small>` : ""}<small>비중 ${total ? Math.round((v / total) * 100) : 0}%</small></span></button>`; }).join("");
   const outs = m.account.excluded.map((x) => `<div class="hrow"><span class="nm"><b>${esc(x.name)}</b><small>${num(x.q)}주${x.avg ? ` · 평균 단가 ${num(x.avg)}원` : ""}</small></span><span class="amt"><span class="chip">예상 없음</span></span></div>`).join("");
-  return `<section class="sec"><div class="hold-card"><div class="sub">어제 종가 기준 주식</div><div class="big num">${won(total, false)}</div>
+  return `<section class="sec"><div class="hold-card"><div class="sub">${closeWord(m, d, st)} 주식</div><div class="big num">${won(total, false)}</div>
     <div class="tiny">예상이 있는 ${m.rows.length}종목 기준${m.account.excluded.length ? ` · 예상이 없는 ${m.account.excluded.length}종목은 금액에서 빠져요` : ""}</div></div>${rows}${outs}</section>`;
 }
 
+const mapTitle = (d, st) => (st.liveMode && st.pending ? `한눈에 지도 · ${d.label} 아침` : undefined);   // 준비 중에는 지난 아침 예상이라 날짜를 적는다
 export function mine(m, d, st) {
   const cur = st.acct, accts = st.accts || [];
   const pills = [...accts.map((a) => [a.id, `예시 ${a.id}`, a.name]), ["U", "내 잔고", st.draft.length ? `${st.draft.length}종목` : "직접 넣기"]];
   let h = `<section class="sec" style="padding-top:12px"><div class="acct-pills" role="tablist">${pills.map(([id, t, s]) => `<button role="tab" aria-selected="${id === cur}" class="${id === cur ? "on" : ""}" data-act="acct" data-id="${id}"><b>${t}</b><small>${esc(s)}</small></button>`).join("")}</div></section>`;
   if (cur !== "U") {
-    return h + mapSection(m, d) + holdingsCard(m, d) + `<section class="sec"><button class="btn-line" data-act="copyacct" data-id="${cur}">이 계좌를 내 잔고로 가져와 고치기</button>
+    return h + mapSection(m, d, mapTitle(d, st)) + holdingsCard(m, d, st) + `<section class="sec"><button class="btn-line" data-act="copyacct" data-id="${cur}">이 계좌를 내 잔고로 가져와 고치기</button>
       <div class="tiny" style="margin-top:10px">예시 계좌의 계좌번호·평균단가는 시연용 가정이에요. 평균단가는 그 종목의 실제 과거 종가 하나를 썼어요.</div></section>`;
   }
   h += `<section class="sec" style="padding-top:4px"><div class="sec-h"><h2>내 잔고 넣기</h2><span class="more">최대 30종목</span></div>
@@ -398,7 +404,7 @@ export function mine(m, d, st) {
     <details class="bulk"><summary>여러 종목 한 번에 붙여넣기</summary><p class="tiny">증권사 앱 잔고를 보고 한 줄에 한 종목씩 적어 주세요. 종목명(또는 6자리 코드), 수량, 평균단가(없어도 돼요) 순서예요.</p><textarea id="bulk-in" rows="5" placeholder="삼성전자 10 71500&#10;SK하이닉스 5&#10;005380 3" aria-label="여러 종목 붙여넣기"></textarea><button class="btn-line" data-act="bulk">붙여넣은 종목 넣기</button><div class="tiny" id="bulk-msg" role="status"></div></details>
     <div id="draft">${draftRows(st.draft)}</div>
     <button class="btn-primary" data-act="applydraft" ${st.draft.length ? "" : "disabled"}>이 잔고로 브리핑 보기</button><div class="tiny" id="draft-msg" role="status" style="margin-top:8px"></div></section>`;
-  if (st.pfUser && m.rows.length + m.account.excluded.length) h += mapSection(m, d) + holdingsCard(m, d);
+  if (st.pfUser && m.rows.length + m.account.excluded.length) h += mapSection(m, d, mapTitle(d, st)) + holdingsCard(m, d, st);
   return h;
 }
 
@@ -615,23 +621,28 @@ export function introSheet(step) {
   <div class="nav">${step ? `<button class="btn-line" data-act="intro" data-step="${step - 1}">이전</button>` : ""}${step < pages.length - 1 ? `<button class="btn-primary" data-act="intro" data-step="${step + 1}">다음</button>` : `<button class="btn-primary" data-act="introdone">시작하기</button>`}</div></div>`;
 }
 
+/** T일 hm시까지 남은 분. 날짜까지 넣어 센다(12/26: 토요일에 월요일 브리핑까지 15시간으로 나오던 문제). 지났으면 0 이하 */
+const minsTo = (T, hm) => { const n = kstNow(), t = (d, x) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6), Math.floor(x / 100), x % 100) / 60000; return Math.round(t(T, hm) - t(n.T, n.hm)); };
 /** 실시간 · 밤(다음 아침 브리핑 준비 중): 지금 모으는 기사 중 내 종목 것, 06:30까지 남은 시간, 지난 아침 기록으로 가기 */
 export function pendingBrief(m, d, st) {
   const p = st.pending, lf = st.liveFeed || { items: [] };
   const names = new Set([...m.rows.map((r) => r.s.name), ...m.account.excluded.map((x) => x.name)]);
   const mine = lf.items.filter((x) => (x.stocks || []).some((s) => names.has(s)));
-  const now = kstNow(), mins = (() => { const [h, mi] = [Math.floor(now.hm / 100), now.hm % 100]; let t = 6 * 60 + 30 - (h * 60 + mi); if (t < 0) t += 24 * 60; return t; })();
-  const left = mins >= 60 ? `${Math.floor(mins / 60)}시간 ${mins % 60}분` : `${mins}분`;
+  const mins = minsTo(p.T, 630), late = mins <= 0, missed = minsTo(p.T, 900) <= 0;      // 06:30이 지났는데 카드가 없으면 늦어지는 중, 09:00이 지나면 그날 예상은 없는 것
+  const left = missed ? "나오지 않았어요" : late ? "늦어지고 있어요" : mins >= 60 ? `${Math.floor(mins / 60)}시간 ${mins % 60}분` : `${mins}분`;
+  const head = missed ? `<b>${esc(p.label)} 아침 브리핑이 나오지 않았어요</b>개장 전에 예상을 만들지 못했어요. 오늘 18:00부터 다음 아침 브리핑을 준비해요.`
+    : late ? `<b>${esc(p.label)} 아침 브리핑이 늦어지고 있어요</b>06:30에 나올 브리핑이 아직 없어요. 5분마다 다시 확인하고, 나오면 이 화면이 바뀌어요.`
+    : `<b>${esc(p.label)} 아침 브리핑을 준비하고 있어요</b>미국 장이 열린 동안 한 시간마다 기사를 모아요${lf.last_fetch ? ` · 마지막 수집 ${esc(lf.last_fetch)}` : ""}. 06:00(미국 장·야간선물 마감)까지 모은 자료로 06:30에 브리핑이 나와요.`;
   let h = (p.preview ? `<section class="sec" style="padding-top:10px;padding-bottom:0"><div class="notice info">${I.info}<div><b>밤 화면 미리 보기예요</b>실제로는 18:00부터 다음 날 06:30 브리핑이 나오기 전까지 이 화면이 보여요. 아래 기사 수는 지금 모으고 있는 실제 값이에요. <button class="link" data-act="pickday" data-t="live">지금 시각 화면으로</button></div></div></section>` : "")
-    + `<section class="sec" style="padding-top:10px;padding-bottom:0"><div class="status"><i class="dotlive"></i><div><b>${esc(p.label)} 아침 브리핑을 준비하고 있어요</b>미국 장이 열린 동안 한 시간마다 기사를 모아요${lf.last_fetch ? ` · 마지막 수집 ${esc(lf.last_fetch)}` : ""}. 06:00(미국 장·야간선물 마감)까지 모은 자료로 06:30에 브리핑이 나와요.</div></div></section>`;
-  h += `<section class="sec" style="padding-top:10px;padding-bottom:0">${lastMorningBtn(st)}</section><section class="sec"><div class="hero hero-card"><div class="label">다음 아침 브리핑까지</div><div class="big num">${left}<small>${esc(p.label)} 06:30</small></div>
+    + `<section class="sec" style="padding-top:10px;padding-bottom:0"><div class="status"><i class="dotlive"></i><div>${head}</div></div></section>`;
+  h += `<section class="sec" style="padding-top:10px;padding-bottom:0">${lastMorningBtn(st)}</section><section class="sec"><div class="hero hero-card"><div class="label">${late ? "아침 브리핑" : "다음 아침 브리핑까지"}</div><div class="big num">${left}<small>${esc(p.label)} 06:30${late ? " 예정이었어요" : ""}</small></div>
     <div class="flow"><div><span>지금까지 모은 미국 기사</span><b class="num">${num(lf.collected || 0)}건</b></div>${I.arrow}<div><span>제목에 종목 검색어</span><b class="num">${num(lf.direct || 0)}건</b></div></div>
     <div class="tiny" style="margin-top:8px">야간선물 실시간 시세는 실서비스에서 증권사 연결로 받아요. 시연에서는 06:00 마감 뒤에 반영돼요.</div></div></section>`;
   h += `<section class="sec"><div class="sec-h"><h2>내 종목과 이어진 방금 들어온 소식</h2>${lf.items.length ? `<button class="more" data-act="golive">전체 ${lf.items.length}건 ${I.chev}</button>` : ""}</div>
     ${mine.length ? `<div class="feed">${mine.slice(0, 8).map((x) => `<a ${x.link ? `href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"` : ""}><b lang="en">${esc(x.title)}</b><small>${(x.stocks || []).map((s) => `<span class="chip" style="height:18px;font-size:10.5px;margin-right:4px">${esc(s)}</span>`).join("")}${esc(x.outlet)} · 보도 ${esc(x.published)}</small></a>`).join("")}</div>`
       : `<div class="empty">아직 내 종목 검색어가 제목에 들어간 기사가 없어요.${m.rows.length ? "" : " 내 종목을 넣으면 여기에 모여요."}</div>`}
     <div class="tiny" style="margin-top:6px">아직 거르기 전이에요. 06:30 브리핑에서 같은 소식끼리 묶고 관련 없는 건 빼요.</div></section>`;
-  h += `<section class="sec"><div class="sec-h"><h2>내 종목 ${m.rows.length + m.account.excluded.length}</h2><span class="more">06:30에 예상이 나와요</span></div><div class="rows">${m.rows.map((r) => `<div class="rowline"><div><b style="text-align:left;display:block">${esc(r.s.name)}</b><small>${dlabel(r.s.last ? r.s.last[1] : r.s.pc_date)} 종가 ${priceShort(r.s.last ? r.s.last[0] : r.s.pc)}원${r.h.q ? ` · ${num(r.h.q)}주` : " · 관심"}</small></div><span class="chip">준비 중</span></div>`).join("")}</div></section>`;
+  h += `<section class="sec"><div class="sec-h"><h2>내 종목 ${m.rows.length + m.account.excluded.length}</h2><span class="more">${missed ? "이 날은 예상이 없어요" : late ? "예상이 아직 없어요" : `${dlabel(p.T)} 06:30에 예상이 나와요`}</span></div><div class="rows">${m.rows.map((r) => `<div class="rowline"><div><b style="text-align:left;display:block">${esc(r.s.name)}</b><small>${dlabel(r.s.last ? r.s.last[1] : r.s.pc_date)} 종가 ${priceShort(r.s.last ? r.s.last[0] : r.s.pc)}원${r.h.q ? ` · ${num(r.h.q)}주` : " · 관심"}</small></div><span class="chip">${missed ? "예상 없음" : "준비 중"}</span></div>`).join("")}</div></section>`;
   h += `<section class="sec"><button class="btn-line" data-act="pickday" data-t="${d.T}">지난 아침 기록 보기 · ${esc(d.label)}</button></section>`;
   return h + `<div class="foot">실시간 보기는 지금 시각을 따라가요. 지난 날짜는 위 날짜를 눌러 고를 수 있어요.</div>`;
 }
@@ -849,19 +860,20 @@ function lastMorningBtn(st) {
 /* ───── 11/20 증권사 앱 안(예시): 증권사 홈에서 이 기능을 여는 자리. 잔고는 증권사가 넘겨준다는 가정 ───── */
 export function hostHome(m, d, st) {
   const a = m.account, held = m.rows.filter((r) => r.q > 0), p = st.liveMode && st.pending, need = p ? [] : checks(m, st, d), sl = p ? "" : shareLine(m);
-  const amt = m.showAct && m.actSum != null ? m.actSum : m.Hsum;
+  const amt = m.showAct && m.actSum != null ? m.actSum : m.Hsum, stock = m.rows.reduce((s, r) => s + r.h.q * closeOf(r, st)[0], 0);
   const card = p
-    ? `<span class="hh-tag">06:30 도착 예정</span><b>당신이 잠든 사이에</b><p>미국 장이 열린 동안 기사를 모으고 있어요. 아침 06:30에 내 주식 예상이 도착해요.</p>`
+    ? minsTo(p.T, 630) <= 0 ? `<span class="hh-tag">아침 브리핑 ${minsTo(p.T, 900) <= 0 ? "없음" : "늦어짐"}</span><b>당신이 잠든 사이에</b><p>${esc(p.label)} 06:30에 나올 예상이 ${minsTo(p.T, 900) <= 0 ? "나오지 않았어요." : "아직 없어요. 5분마다 다시 확인해요."}</p>`
+      : `<span class="hh-tag">${esc(p.label)} 06:30 도착 예정</span><b>당신이 잠든 사이에</b><p>미국 장이 열린 동안 기사를 모으고 있어요. ${esc(p.label)} 아침 06:30에 내 주식 예상이 도착해요.</p>`
     : `<span class="hh-tag">${m.showAct ? "9시 결과 도착" : st.slot === "0730" ? "아침 브리핑 도착" : "08:11 새로 반영"}</span><b>당신이 잠든 사이에</b>
        <p>${m.showAct ? "9시 시작가로 본 내 주식 변화" : "오늘 9시에 예상되는 내 주식 변화"} <em class="num ${tone(amt)}">${won(amt)}</em></p>
        ${sl ? `<small class="hh-share">${esc(sl)}</small>` : ""}
        ${need.length ? `<small class="hh-need">확인할 표시 ${need.length} · ${esc(need[0].r.s.name)}${need.length > 1 ? ` 외 ${need.length - 1}` : ""}</small>` : ""}`;
   return `<section class="host-home">
-    <div class="hh-acct"><span>${a.sample ? `종합 ${esc(a.no || "")} · 예시 계좌 ${esc(a.id)}` : "내 계좌"}</span><b class="num">${won(m.baseValue + (a.cash || 0), false)}</b>
-      <div class="hh-sub"><span>주식 <b class="num">${won(m.baseValue, false)}</b></span><span>예수금 <b class="num">${won(a.cash || 0, false)}</b></span></div><small>어제 종가 기준</small></div>
+    <div class="hh-acct"><span>${a.sample ? `종합 ${esc(a.no || "")} · 예시 계좌 ${esc(a.id)}` : "내 계좌"}</span><b class="num">${won(stock + (a.cash || 0), false)}</b>
+      <div class="hh-sub"><span>주식 <b class="num">${won(stock, false)}</b></span><span>예수금 <b class="num">${won(a.cash || 0, false)}</b></span></div><small>${closeWord(m, d, st)}</small></div>
     <button class="hh-card" data-act="openmodule">${I.moon}<div>${card}</div>${I.chev}</button>
-    <div class="hh-list"><div class="hh-h"><b>보유 종목 ${held.length}</b><span>어제 종가 기준</span></div>
-      ${held.map((r) => `<div class="hh-row">${avatar(r.s.code, r.s.name)}<div class="nm"><b>${esc(r.s.name)}</b><small>${num(r.q)}주</small></div><b class="num">${won(r.q * r.s.pc, false)}</b></div>`).join("") || `<div class="empty">보유 종목이 없어요.</div>`}
+    <div class="hh-list"><div class="hh-h"><b>보유 종목 ${held.length}</b><span>${closeWord(m, d, st)}</span></div>
+      ${held.map((r) => `<div class="hh-row">${avatar(r.s.code, r.s.name)}<div class="nm"><b>${esc(r.s.name)}</b><small>${num(r.q)}주</small></div><b class="num">${won(r.q * closeOf(r, st)[0], false)}</b></div>`).join("") || `<div class="empty">보유 종목이 없어요.</div>`}
     </div>
     <p class="hh-note">증권사 앱 화면은 예시예요. 실제로는 증권사 앱의 이 자리에 ‘당신이 잠든 사이에’가 들어가고, 잔고는 증권사가 넘겨줘요.</p>
   </section>`;

@@ -123,6 +123,7 @@ def sample_accounts() -> list[dict]:
 
 # ---------- 하루 묶음 ----------
 def meta() -> dict:
+    from . import extras as X
     days = []
     for T in D.available_days():
         d = D.day(T)
@@ -131,7 +132,7 @@ def meta() -> dict:
         days.append(dict(T=T, label=label(T), kind=_kind(src, c), x=_f(c["market"]["x"]), has_open=bool(c.get("after_open")),
                          news=bool(D.news_us(T)) or bool(D.news(T)), brief=N.has_brief(T),
                          slots=sorted((src.get("sealed") or {}).keys()) or [s for s in ("0730", "0811") if d.get(f"card_{s}")]))
-    return dict(days=days, default=days[0]["T"] if days else None)
+    return dict(days=days, default=days[0]["T"] if days else None, holidays=X.holidays())
 
 
 def _news_ts(T: str, tm: str) -> str:

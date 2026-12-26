@@ -60,6 +60,11 @@ TICKERS = {"US:NVDA": "NVDA", "US:AMD": "AMD", "US:MU": "MU", "US:TSM": "TSM", "
            "US:GOOGL": "GOOGL", "US:INTC": "INTC", "US:AAPL": "AAPL", "US:QCOM": "QCOM"}
 
 
+def holidays() -> list[str]:
+    """평일에 쉬는 한국 증시 휴장일. 화면이 '다음 아침' 날짜를 고를 때 건너뛴다(12/26: 12/30 저녁에 휴장일인 12/31 아침이 나올 상태였다)."""
+    return [d for d, r in sorted(_cal().load().items()) if str(r["krx_open"]) == "0"] if _cal() else []
+
+
 def _label(d: dt.date) -> str:
     return f"{d.month}/{d.day}({WEEK[d.weekday()]})"
 
