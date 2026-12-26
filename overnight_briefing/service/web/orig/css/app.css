@@ -141,6 +141,18 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .summary li { display: grid; grid-template-columns: 18px 1fr; font-size: 13.5px; line-height: 1.55; color: var(--ink2); }
 .summary li::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--mute); margin-top: 8px; }
 
+.hero .nopred { margin-top: 8px; font-size: 13.5px; line-height: 1.55; color: var(--ink2); }
+/* 12/26 지표 카드 4개(야간선물 카드 위) */
+.idx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.idx { border: 1px solid var(--line); border-radius: 14px; padding: 10px 10px 9px 12px; display: grid; grid-template-columns: 1fr auto; column-gap: 4px; align-items: end; min-width: 0; }
+.idx .k { grid-column: 1 / -1; font-size: 12px; color: var(--sub); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.idx .v { font-size: 16px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; white-space: nowrap; }
+.idx .c { font-size: 12.5px; font-weight: 650; margin-top: 1px; }
+.idx svg { margin-bottom: 2px; }
+.idx-note { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--mute); margin: 7px 2px 10px; }
+.idx-note button { font-size: 11px; color: var(--sub); font-weight: 600; display: inline-flex; align-items: center; gap: 2px; }
+.idx-note button svg { width: 12px; height: 12px; }
+
 /* ───── 보유 종목 줄 + 노란띠 ───── */
 .legend-row { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--sub); margin: -4px 0 6px; align-items: center; }
 .legend-row span { display: inline-flex; align-items: center; gap: 5px; }

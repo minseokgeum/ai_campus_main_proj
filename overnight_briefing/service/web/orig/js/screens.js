@@ -1,7 +1,7 @@
 // 화면 다섯 개와 아래에서 올라오는 창의 HTML. 상태는 app.js가 넘겨 준다(m = 지금 계좌·수량으로 만든 값 묶음).
-import { gradeText, esc, tone, pct, pct2, won, num, man, tick, dlabel, avatar, priceShort, I, kst, AI } from "./fmt.js";
+import { gradeText, esc, tone, toneP, pct, pct2, won, num, man, tick, dlabel, avatar, priceShort, I, kst, AI, tradeAmt, dayWord } from "./fmt.js";
 import { bandHtml, domain } from "./band.js";
-import { spark, nightChart, recordBars, histChart, relGraph, acctMap } from "./charts.js";
+import { spark, miniLine, nightChart, recordBars, histChart, relGraph, acctMap } from "./charts.js";
 import { summary, stockNote, nightCaption } from "./llm.js";
 
 const GRADE = { "높음": ["hi", 3], "보통": ["", 2], "낮음": ["lo", 1] };
@@ -25,8 +25,13 @@ export function newsItem(n, m, T) {
   </button>`;
 }
 
+/** 종목 줄 맨 위의 가격·금액. 9시 탭은 예상이 아니라 실제 시작가를 보여 준다(12/26: 예상가가 나와서 시초가로 잘못 읽혔다) */
+export function rowPrice(r, m) {
+  const s = r.s, live = r.pin != null, act = !live && m.showAct && s.y != null, v = live ? r.pin : act ? s.y : s.H;
+  return { live, act, v, amt: live ? r.value * v : act ? r.yAmt : r.Hamt, word: live ? "가정" : act ? "시작가" : "예상" };
+}
 function stockRow(r, m, st, d) {
-  const s = r.s, live = r.pin != null, v = live ? r.pin : s.H, amt = r.value * v, watch = r.h.q === 0 && r.q === 0;
+  const s = r.s, { live, act, v, amt, word } = rowPrice(r, m), watch = r.h.q === 0 && r.q === 0;
   const avgR = r.h.avg > 0 ? r.h.avg / s.pc - 1 : null;
   const news = (m.newsBy[s.code] || 0) + (m.briefBy[s.code] || 0), g = st.slot !== "0730" ? s.grade : null;
   const nxt = st.slot !== "0730" ? s.nxt_g : null;
@@ -38,7 +43,7 @@ function stockRow(r, m, st, d) {
   if (news) chips.push(`<button class="chip btn" data-act="stock" data-code="${s.code}">${I.news} 밤사이 소식 ${news}</button>`);
   if (s.eve && s.eve.r != null) chips.push(`<button class="chip btn" data-act="info" data-info="eve">어제 저녁 거래 <b class="${tone(s.eve.r)}" style="margin-left:3px">${pct(s.eve.r)}</b></button>`);   // 참고용(띠 계산에 넣지 않음)
   if (watch) chips.unshift(`<span class="chip accent">관심 종목</span>`);
-  if (avgR != null) { const e = tick(s.pc * (1 + v)) / r.h.avg - 1; chips.push(`<span class="chip" title="평균단가 ${num(r.h.avg)}원">${live ? "정한" : "예상"} 시작가는 내 평균 단가보다 <b class="${tone(e)}" style="margin-left:3px">${pct(e)}</b></span>`); }
+  if (avgR != null) { const e = tick(s.pc * (1 + v)) / r.h.avg - 1; chips.push(`<span class="chip" title="평균단가 ${num(r.h.avg)}원">${live ? "정한 " : act ? "9시 " : "예상 "}시작가는 내 평균 단가보다 <b class="${tone(e)}" style="margin-left:3px">${pct(e)}</b></span>`); }
   let flow = "";
   if (m.showAct && s.y != null) {
     flow = `<div class="stock-flow"><span>예상 <b class="${tone(s.H)}">${pct(s.H)}</b></span>${I.sm}${nxt != null ? `<span>개장 전 <b class="${tone(nxt)}">${pct(nxt)}</b></span>${I.sm}` : ""}<span>실제 <b class="${tone(s.y)}">${pct(s.y)}</b></span>
@@ -50,7 +55,7 @@ function stockRow(r, m, st, d) {
   }
   return `<article class="stock" data-row="${s.code}">
     <button class="stock-top" data-act="stock" data-code="${s.code}">${avatar(s.code, s.name)}
-      <span class="nm"><b>${esc(s.name)}</b><span data-f="sub">어제 ${priceShort(s.pc)}원 ${I.sm} ${live ? "가정" : "예상"} ${priceShort(tick(s.pc * (1 + v)))}원</span></span>
+      <span class="nm"><b>${esc(s.name)}</b><span data-f="sub">${dayWord(s.pc_date, d.T)} ${priceShort(s.pc)}원 ${I.sm} ${word} ${priceShort(tick(s.pc * (1 + v)))}원</span></span>
       <span class="amt"><b class="num ${watch ? "" : tone(amt)}" data-f="amt">${watch ? "관심" : won(amt)}</b><span class="num" data-f="pct">${live ? "가정 " : ""}${pct2(v)}</span></span></button>
     ${bandHtml(s, { dom: m.dom, slot: st.slot, showActual: m.showAct, pin: r.pin, avg: avgR })}
     <div class="stock-foot">
@@ -80,11 +85,19 @@ export function heroHtml(m, d, st) {
   const label = act ? "9시 시작가로 본 내 주식 변화" : hypo ? "내가 정한 시작가로 본 내 주식 변화" : "9시에 예상되는 내 주식 변화";
   const now = { "0730": 1, "0811": 2, "0900": 3 }[st.slot];
   const pillOpen = st.slot === "0900" && d.has_open;
-  let h = `<div class="when"><span>${d.label}</span><span class="live${pillOpen ? " open" : ""}"><i></i>${st.slot === "0730" ? "07:30 기준 · 장 전" : st.slot === "0811" ? "08:11 기준 · 장 전" : pillOpen ? `${(d.special && d.special.open) || "09:00"} 개장` : "개장 전"}</span></div>
+  // 11/19: 개장 전 거래가 없는 날(수능일 등, core/extras.py SPECIAL)엔 08:11도 07:30과 같은 값이다. 개장 시각도 그날 값을 쓴다
+  const noPre = !!(d.special && d.special.premarket === false), openAt = (d.special && d.special.open) || "09:00";
+  const sealed = d.record && d.record.sealed, no730 = !!(sealed && Object.keys(sealed).length && !sealed["0730"]);
+  let h = `<div class="when"><span>${d.label}</span><span class="live${pillOpen ? " open" : ""}"><i></i>${st.slot === "0730" ? "07:30 기준 · 장 전" : st.slot === "0811" ? "08:11 기준 · 장 전" : pillOpen ? `${(d.special && d.special.open) || "09:00"} 개장` : "개장 전"}</span></div>`;
+  if (d.no_pred) {
+    // 12/26: 예측을 만들지 않은 날(선물 만기 다음 날 등)엔 0원 대신 이유를 보여 준다(core/bundle.py no_pred)
+    h += `<div class="label">${label}</div><div class="big num flat">예상 없음</div><div class="nopred">${esc(d.no_pred)}</div>`;
+  } else {
+  h += `
     <div class="label">${label}<button class="eye" data-act="hideamt" aria-label="${st.hideAmt ? "금액 보기" : "금액 가리기"}" aria-pressed="${st.hideAmt ? "true" : "false"}">${st.hideAmt ? I.eyeOff : I.eye}</button></div>
     <div class="big num ${tone(main)}">${won(main)}<small>${pct2(sv ? main / sv : null)}</small></div>
     ${shareHtml(m)}${nightLine(m, d, st)}
-    <div class="flow"><div><span>어제 종가 기준</span><b class="num">${won(sv, false)}</b></div>${I.arrow}<div><span>${act ? "9시 시작가 기준" : hypo ? "정한 시작가 기준" : "예상 시작가 기준"}</span><b class="num">${won(sv + main, false)}</b></div></div>`;
+    <div class="flow"><div><span>${dayWord(d.D, d.T)} 종가 기준</span><b class="num">${won(sv, false)}</b></div>${I.arrow}<div><span>${act ? "9시 시작가 기준" : hypo ? "정한 시작가 기준" : "예상 시작가 기준"}</span><b class="num">${won(sv + main, false)}</b></div></div>`;
   // 11/22: 종목별 막대는 위 3종목 + 그 외. 금액 옆에 같은 방향 안 몫(%)을 붙이고, 줄을 누르면 그 종목으로 간다
   const cs = m.rows.filter((r) => r.q > 0).map((r) => ({ n: r.s.name, code: r.s.code, v: amtOf(m, r) })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
   if (cs.length > 1) {
@@ -95,9 +108,6 @@ export function heroHtml(m, d, st) {
   }
   const ex = m.account.excluded;
   if (ex.length) h += `<div class="tiny" style="margin-top:8px">${esc(ex.slice(0, 3).map((x) => x.name).join("·"))}${ex.length > 3 ? ` 외 ${ex.length - 3}종목` : ""}은 예상 가격대가 없어 금액 계산에서 빠졌어요.</div>`;
-  // 11/19: 개장 전 거래가 없는 날(수능일 등, core/extras.py SPECIAL)엔 08:11도 07:30과 같은 값이다. 개장 시각도 그날 값을 쓴다
-  const noPre = !!(d.special && d.special.premarket === false), openAt = (d.special && d.special.open) || "09:00";
-  const sealed = d.record && d.record.sealed, no730 = !!(sealed && Object.keys(sealed).length && !sealed["0730"]);
   if (st.slot === "0811" && !act) h += `<div class="tiny" style="margin-top:8px">${noPre ? "오늘은 개장 전 거래가 없어 07:30 예상과 같아요." : `08:10까지 마지막 NXT 체결가를 반영한 2차 예측으로 계좌 예상을 업데이트했어요(07:30 계좌 예상 ${man(m.H0730sum)}). 장전 가격 자료가 없는 종목에는 07:30 예상을 썼어요.`}</div>`;
   if (m.changed || m.pinned) h += `<div class="what-if"><span>${m.changed && m.pinned ? "수량과 시작가를" : m.changed ? "수량을" : "시작가를"} 바꿔서 보는 중이에요</span><button data-act="reset">${I.undo} 되돌리기</button></div>`;
   if (act) {
@@ -106,6 +116,7 @@ export function heroHtml(m, d, st) {
     h += `<div class="result"><span class="chip">07:30 예상 ${won(hs)}</span><span class="chip">차이 ${won(m.actSum - hs)}</span><span class="chip ${ok === got.length ? "hi" : ""}">예상대로 ${ok}/${got.length}종목</span>${dr.length ? `<span class="chip">개장 전 방향 맞음 ${dok}/${dr.length}</span>` : ""}${m.actMissing ? `<span class="chip lo">시작가를 아직 못 받은 ${m.actMissing}종목은 빠졌어요</span>` : ""}</div>`;
   } else if (st.slot === "0900") {
     h += `<div class="notice info" style="margin-top:12px">${I.info}<div><b>아직 개장 전이에요</b>${openAt} 시작가가 나오면 아침 예상과 나란히 보여 드려요.</div></div>`;
+  }
   }
   h += `<div class="steps"><i class="prog" style="width:${(now / 3) * 75}%"></i>${[["06:00", "야간장 마감", ""], ["07:30", no730 ? "예상 · 없음" : "예상", no730 ? "-" : "0730"], ["08:11", noPre ? "개장 전 거래 없음" : "개장 전 거래", "0811"], [openAt, "개장", "0900"]]
     .map(([t, n, sl], i) => `<button class="${i < now ? "done" : i === now ? "now" : ""}" ${sl === "-" ? "disabled" : sl ? `data-act="slot" data-slot="${sl}"` : 'data-act="tab" data-tab="night"'}><b>${t}</b>${n}</button>`).join("")}</div>
@@ -126,8 +137,12 @@ export function brief(m, d, st) {
   const x = d.market.x;
   const evs = d.events.filter((e) => !(e.codes && e.codes.length) || e.codes.some((c) => m.codes.has(c) || m.account.excluded.some((x) => x.code === c)));
   // 11/22 개인화 첫 화면: 내 계좌 → (시장 전체 주의) → 먼저 확인할 것 → 내 종목 → 소식 더 → 밤사이 시장 → 일정. 시장 이야기는 내 계좌 뒤로
+  // 12/26 나은 요청: 밤사이 시장(야간선물 카드·밤사이 한 줄)을 내 계좌 카드 바로 아래로. '얼마나 → 왜(야간선물) → 무엇부터'의 아침 순서이고, 내 계좌보다 앞에는 두지 않는다
   let h = statusHtml(d, st) + `<section class="sec"><div class="hero hero-card" id="hero">${heroHtml(m, d, st)}</div></section>`;
   if (d.market.cautions.length) h += `<section class="sec" style="padding-top:14px;padding-bottom:14px">${d.market.cautions.map((c) => `<div class="notice">${I.warn}<div><b>${esc(c.title)}</b>${esc(c.body)}</div></div>`).join("")}</section>`;
+  h += `<section class="sec"><div class="sec-h"><h2>밤사이 시장</h2><button class="more" data-act="tab" data-tab="night">밤 흐름 ${I.chev}</button></div>${idxCards(d)}
+    <button class="night-card" data-act="tab" data-tab="night"><div><div class="sub">코스피200 야간선물 · 06:00 마감</div><div class="v num ${tone(x)}">${pct2(x)}</div>
+      <div class="tiny">${d.night ? `${dayWord(d.D, d.T)} 낮 종가 ${d.night.day_close.toFixed(2)} ${"→"} ${d.night.last.toFixed(2)}${d.night.lo_at && x < 0 ? ` · 가장 낮았던 때 ${d.night.lo_at}(${pct(d.night.lo_ret)})` : d.night.hi_at && x > 0 ? ` · 가장 높았던 때 ${d.night.hi_at}(${pct(d.night.hi_ret)})` : ""}` : "어제 낮 종가와 비교한 값"}</div></div>${spark(d.night)}</button></section>` + marketHtml(d);
   const fl = firstLook(m, d, st);
   h += fl.html;
   const nw = m.rows.filter((r) => r.h.q === 0).length, own = m.rows.length - nw;
@@ -143,9 +158,6 @@ export function brief(m, d, st) {
     ${excludedHtml(m, d)}
     <div class="tiny" style="margin-top:10px">노란 막대를 누르거나 끌면 그 가격에 시작했을 때 내 금액을 볼 수 있어요. 수량을 바꿔도 실제 주문은 나가지 않아요.${d.brief && m.rows.some((r) => !(d.brief.stocks || {})[r.s.code]) ? " 밤사이 소식 한 줄(AI)은 지금 시험 종목 18개부터 나와요." : ""}</div></section>`;
   h += briefTop(m, d, mine, fl.shown);
-  h += `<section class="sec"><div class="sec-h"><h2>밤사이 시장</h2><button class="more" data-act="tab" data-tab="night">밤 흐름 ${I.chev}</button></div>
-    <button class="night-card" data-act="tab" data-tab="night"><div><div class="sub">코스피200 야간선물 · 06:00 마감</div><div class="v num ${tone(x)}">${pct2(x)}</div>
-      <div class="tiny">${d.night ? `어제 낮 종가 ${d.night.day_close.toFixed(2)} ${"→"} ${d.night.last.toFixed(2)}${d.night.lo_at && x < 0 ? ` · 가장 낮았던 때 ${d.night.lo_at}(${pct(d.night.lo_ret)})` : d.night.hi_at && x > 0 ? ` · 가장 높았던 때 ${d.night.hi_at}(${pct(d.night.hi_ret)})` : ""}` : "어제 낮 종가와 비교한 값"}</div></div>${spark(d.night)}</button></section>` + marketHtml(d);
   if (evs.length) h += `<section class="sec"><div class="sec-h"><h2>다가오는 일정</h2><span class="more">7일 안</span></div><div class="rows">${evs.slice(0, 5).map((e) => `<div class="rowline"><div><b style="text-align:left;display:block">${e.kind === "earnings" ? '<span class="chip" style="height:20px;margin-right:4px">내 종목과 이어짐</span>' : e.kind === "special" ? '<span class="chip lo" style="height:20px;margin-right:4px">장 시간 변경</span>' : ""}${esc(e.title)}</b><small>${esc(e.note)}</small></div><span class="chip ${e.dday <= 1 ? "accent" : ""}">${e.label} · ${e.dday ? "D-" + e.dday : "오늘"}</span></div>`).join("")}</div></section>`;
   return h + pipeHtml(d) + foot(d);
 }
@@ -242,6 +254,19 @@ function thinHtml(d) {
 }
 /** 11/18: AI 요약(구글 뉴스)이 비어도 사업 관계로 이어진 기사(다른 경로)는 있을 수 있다. 빈 칸에서 그쪽으로 안내 */
 const linkedHint = (d, n) => (n ? `<div style="text-align:center;margin-top:-4px"><button style="font-size:12.5px;color:var(--sub);display:inline-flex;align-items:center;gap:2px;font-weight:500" data-act="filter" data-f="linked">사업 관계로 이어진 기사 ${n}건은 따로 있어요${d.news_meta && d.news_meta.articles ? ` · 밤사이 기사 ${num(d.news_meta.articles)}건에서` : ""} ${I.chev}</button></div>` : "");
+
+// 12/26 나은 요청: 야간선물 카드 위 지표 카드 4개. 국내 주식 보유자가 장 전에 보는 순서(나스닥 → 필라델피아 반도체 → 원/달러 → 미국 10년물).
+// 값은 한국 아침 T보다 앞선 마지막 미국 마감(extras.us_cards). 색은 화면에 보이는 자릿수로 반올림한 뒤의 방향
+function idxCards(d) {
+  const u = d.us_cards;
+  if (!u || !u.items || !u.items.length) return "";
+  const fx = (v, n) => v.toLocaleString("ko-KR", { minimumFractionDigits: n, maximumFractionDigits: n });
+  const val = (it) => (it.unit === "bp" ? fx(it.v, 2) + "%" : it.sym === "USD/KRW" ? fx(it.v, 1) + "원" : fx(it.v, 2));
+  const chg = (it) => (it.unit === "bp" ? (it.chg > 0 ? "+" : it.chg < 0 ? "−" : "") + Math.abs(it.chg).toFixed(1) + "bp" : pct(it.chg, 2));
+  const tn = (it) => (it.unit === "bp" ? tone(it.chg) : toneP(it.chg, 2));
+  return `<div class="idx-grid">${u.items.map((it) => `<div class="idx"><div class="k">${esc(it.k)}</div><div><div class="v num">${val(it)}</div><div class="c num ${tn(it)}">${chg(it)}</div></div>${miniLine(it.spark, tn(it))}</div>`).join("")}</div>
+    <div class="idx-note"><span>${esc(u.note)}</span><button data-act="info" data-info="idx">지표 설명 ${I.chev}</button></div>`;
+}
 
 export function marketHtml(d) {
   const b = d.brief;
@@ -437,15 +462,15 @@ export function stockSheet(r, m, d, st) {
   const s = r.s, g = st.slot !== "0730" ? s.grade : null, nxt = st.slot !== "0730" ? s.nxt_g : null, P = (v) => num(tick(s.pc * (1 + v)));
   const myNews = d.news.filter((n) => n.stocks.some((x) => x.code === s.code));
   const hasAvg = r.h.avg > 0, pl = hasAvg ? (s.pc - r.h.avg) * r.h.q : null, plr = hasAvg ? s.pc / r.h.avg - 1 : null, wt = m.baseValue ? (r.h.q * s.pc) / m.baseValue : 0;
-  const line = (dot, name, v, bold) => `<tr><td><i style="background:${dot}"></i>${name}</td><td class="${tone(v)}">${pct2(v)}</td><td>${P(v)}원</td><td class="${tone(v)}" ${bold ? 'style="font-weight:750"' : ""}>${won(r.value * v)}</td></tr>`;
+  const line = (dot, name, v, bold, real) => `<tr><td><i style="background:${dot}"></i>${name}</td><td class="${tone(v)}">${pct2(v)}</td><td>${P(v)}원</td><td class="${tone(v)}" ${bold ? 'style="font-weight:750"' : ""}>${won(real ? tradeAmt(r.q, s.pc, v) : r.value * v)}</td></tr>`;
   const edges = d.graph.edges.filter((e) => e.dst === s.code), seenE = new Set();
   const hist = d.hist[s.code] || [], hin = hist.filter((x) => x.inb).length;
   return `<div class="grab" data-act="close"><i></i></div><div class="sheet-h">${avatar(s.code, s.name)}<h3>${esc(s.name)}<small>${s.code}${s.seg ? " · " + esc(s.seg) : ""}</small></h3><button class="x" data-act="close" aria-label="닫기">${I.x}</button></div>
   <div class="sheet-b"><p class="sub" style="font-size:13.5px;color:var(--ink2);margin:0 0 4px" data-llm="4">${esc(stockNote(r, st.slot, myNews.length))}</p>${combinedHtml(d, s.code)}
     ${bandHtml(s, { dom: domain([s.b90[0], s.b90[1], s.H, nxt, m.showAct ? s.y : null].filter((v) => v != null)), slot: st.slot, showActual: m.showAct, pin: null, wide: true }).replace('data-band="', 'data-band-static="')}
-    <table class="tbl"><thead><tr><th>${num(r.q)}주 기준</th><th>어제 종가 대비</th><th>가격</th><th>내 금액</th></tr></thead><tbody>
+    <table class="tbl"><thead><tr><th>${num(r.q)}주 기준</th><th>${dayWord(s.pc_date, d.T)} 종가 대비</th><th>가격</th><th>내 금액</th></tr></thead><tbody>
       ${line("var(--band)", "가격대 위쪽 끝", s.b80[1])}${line("var(--ink)", s.H0730 != null && !m.showAct ? "08:11 2차 예측 시작가" : "예상 시작가", s.H, true)}${s.H0730 != null && !m.showAct ? line("var(--mute)", "07:30 예상 시작가", s.H0730) : ""}${line("var(--band)", "가격대 아래쪽 끝", s.b80[0])}
-      ${s.eve && s.eve.r != null ? line("var(--mute)", `어제 저녁 거래(${s.eve.at || "20:00"})`, s.eve.r) : ""}${nxt != null ? line("var(--ink2)", "08:10 개장 전 거래", nxt) : ""}${m.showAct && s.y != null ? line(s.inb ? "var(--ok)" : "var(--miss)", "9시 실제 시작가", s.y, true) : ""}</tbody></table>
+      ${s.eve && s.eve.r != null ? line("var(--mute)", `어제 저녁 거래(${s.eve.at || "20:00"})`, s.eve.r) : ""}${nxt != null ? line("var(--ink2)", "08:10 개장 전 거래", nxt, false, true) : ""}${m.showAct && s.y != null ? line(s.inb ? "var(--ok)" : "var(--miss)", "9시 실제 시작가", s.y, true, true) : ""}</tbody></table>
     <div class="tiny" style="margin-top:8px">옅은 노란색은 10번 중 9번이 들어온 더 넓은 가격대(${pct(s.b90[0])} ~ ${pct(s.b90[1])})예요.</div>
     ${s.cautions.map((c) => `<div class="notice" style="margin-top:12px">${I.warn}<div><b>${esc(c.title)}</b>${esc(c.body)}</div></div>`).join("")}
     ${st.slot === "0811" ? `<h4>08:11 2차 예측</h4><div class="rows"><div class="rowline"><span>08:10까지 마지막 NXT 체결가</span><b>${nxt != null ? pct2(nxt) : "장전 가격 자료 없음"}</b></div><div class="rowline"><span>07:30 예상</span><b>${pct2(s.H0730 ?? s.H)}</b></div></div>
@@ -455,7 +480,7 @@ export function stockSheet(r, m, d, st) {
     <h4>내 잔고</h4><div class="rows">
       <div class="rowline"><span>보유 수량</span><b>${num(r.h.q)}주${r.changed ? ` <small style="color:var(--accent)">지금은 ${num(r.q)}주로 바꿔 보는 중</small>` : ""}</b></div>
       <div class="rowline"><span>평균 단가${m.account.sample ? ` <span class="tiny">예시 가정</span>` : ""}</span><b>${hasAvg ? num(r.h.avg) + "원" : "넣지 않음"}</b></div>
-      <div class="rowline"><span>평가금액 <span class="tiny">어제 종가</span></span><b>${won(r.h.q * s.pc, false)}<small>계좌 주식의 ${Math.round(wt * 100)}%</small></b></div>
+      <div class="rowline"><span>평가금액 <span class="tiny">${dayWord(s.pc_date, d.T)} 종가</span></span><b>${won(r.h.q * s.pc, false)}<small>계좌 주식의 ${Math.round(wt * 100)}%</small></b></div>
       ${hasAvg ? `<div class="rowline"><span>평가손익</span><b class="${tone(pl)}">${won(pl)}<small class="${tone(pl)}">${pct2(plr)}</small></b></div>` : ""}</div>
     ${briefSection(d, s.code)}<h4>사업 관계로 이어진 기사 ${myNews.length}</h4>${myNews.length ? [...myNews].reverse().slice(0, 4).map((n) => newsItem(n, m, d.T)).join("") : `<div class="sub">밤사이 이 종목과 이어진 미국 기사가 없어요.</div>`}
     ${edges.length ? `<h4>해외 쪽과 이어진 관계</h4><div style="display:flex;gap:6px;flex-wrap:wrap">${edges.filter((e) => { const k = e.src + e.relation; if (seenE.has(k)) return false; seenE.add(k); return true; }).map((e) => `<button class="chip btn" data-act="gjump" data-id="${e.src}"><b>${esc(short((d.graph.nodes.find((n) => n.id === e.src) || {}).name))}</b> ${esc(e.relation)}</button>`).join("")}</div>` : ""}
@@ -490,6 +515,12 @@ export function acctSheet(list, cur, my) {
 }
 
 const INFO = {
+  idx: ["지표 카드 읽는 법", `<div class="rows">
+    <div class="rowline"><span>나스닥</span><b style="font-weight:500;font-size:13px;max-width:215px">미국 기술주 중심 지수예요. 숫자 아래는 전날 마감과 비교한 등락률이에요.</b></div>
+    <div class="rowline"><span>필라델피아 반도체</span><b style="font-weight:500;font-size:13px;max-width:215px">미국에 상장된 반도체 기업 30곳으로 만든 지수예요. 코스피200 시가총액 상위에 반도체 종목이 많아 아침에 같이 확인해요.</b></div>
+    <div class="rowline"><span>원/달러 환율</span><b style="font-weight:500;font-size:13px;max-width:215px">1달러가 몇 원인지예요. 오르면 원화 가치가 내려간 거예요.</b></div>
+    <div class="rowline"><span>미국 10년물 금리</span><b style="font-weight:500;font-size:13px;max-width:215px">미국 국채 10년물 금리예요. 전날과의 차이를 bp로 보여요(1bp = 0.01%p).</b></div></div>
+    <div class="notice info" style="margin-top:14px"><div><b>언제 값인가요</b>한국 아침 기준으로 바로 전 미국 장 마감 값이에요. 미 동부 16:00 마감은 한국 06:00이에요(서머타임에는 05:00). 작은 선은 최근 종가 20개예요.</div></div>`],
   band: ["예상 가격대 읽는 법", `<div class="rows">
     <div class="rowline"><span><i class="lg-band" style="display:inline-block;vertical-align:-1px;margin-right:6px"></i>예상 가격대</span><b style="font-weight:500;font-size:13px;max-width:215px">지난 비슷한 아침 10번 중 8번은 실제 시작가가 이 안이었어요. 양 끝 숫자가 가격대의 끝이에요.</b></div>
     <div class="rowline"><span><i class="lg-dot" style="display:inline-block;margin-right:6px"></i>예상 시작가</span><b style="font-weight:500;font-size:13px;max-width:215px">검은 점은 07:30에는 야간선물로 추정한 시가, 08:11에는 장전 마지막 체결가예요. 장전 가격 자료가 없으면 07:30 예상이 보여요.</b></div>
@@ -600,7 +631,7 @@ export function pendingBrief(m, d, st) {
     ${mine.length ? `<div class="feed">${mine.slice(0, 8).map((x) => `<a ${x.link ? `href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"` : ""}><b lang="en">${esc(x.title)}</b><small>${(x.stocks || []).map((s) => `<span class="chip" style="height:18px;font-size:10.5px;margin-right:4px">${esc(s)}</span>`).join("")}${esc(x.outlet)} · 보도 ${esc(x.published)}</small></a>`).join("")}</div>`
       : `<div class="empty">아직 내 종목 검색어가 제목에 들어간 기사가 없어요.${m.rows.length ? "" : " 내 종목을 넣으면 여기에 모여요."}</div>`}
     <div class="tiny" style="margin-top:6px">아직 거르기 전이에요. 06:30 브리핑에서 같은 소식끼리 묶고 관련 없는 건 빼요.</div></section>`;
-  h += `<section class="sec"><div class="sec-h"><h2>내 종목 ${m.rows.length + m.account.excluded.length}</h2><span class="more">06:30에 예상이 나와요</span></div><div class="rows">${m.rows.map((r) => `<div class="rowline"><div><b style="text-align:left;display:block">${esc(r.s.name)}</b><small>어제 종가 ${priceShort(r.s.pc)}원${r.h.q ? ` · ${num(r.h.q)}주` : " · 관심"}</small></div><span class="chip">준비 중</span></div>`).join("")}</div></section>`;
+  h += `<section class="sec"><div class="sec-h"><h2>내 종목 ${m.rows.length + m.account.excluded.length}</h2><span class="more">06:30에 예상이 나와요</span></div><div class="rows">${m.rows.map((r) => `<div class="rowline"><div><b style="text-align:left;display:block">${esc(r.s.name)}</b><small>${dlabel(r.s.last ? r.s.last[1] : r.s.pc_date)} 종가 ${priceShort(r.s.last ? r.s.last[0] : r.s.pc)}원${r.h.q ? ` · ${num(r.h.q)}주` : " · 관심"}</small></div><span class="chip">준비 중</span></div>`).join("")}</div></section>`;
   h += `<section class="sec"><button class="btn-line" data-act="pickday" data-t="${d.T}">지난 아침 기록 보기 · ${esc(d.label)}</button></section>`;
   return h + `<div class="foot">실시간 보기는 지금 시각을 따라가요. 지난 날짜는 위 날짜를 눌러 고를 수 있어요.</div>`;
 }

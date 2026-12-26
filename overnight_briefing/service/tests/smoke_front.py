@@ -76,7 +76,8 @@ with sync_playwright() as p:
                     continue
                 txt = pg.inner_text("#screen")
                 n += 1
-                if tab == "brief" and slot == "0811" and i == 0:          # 11/19 밤사이 v4: 줄 → 시트(수량 −/+·띠 끌기는 시트 안)
+                # 11/19 밤사이 v4: 줄 → 시트(수량 −/+·띠 끌기는 시트 안). 12/26: 예측이 없는 날(선물 만기 다음 날)은 종목 줄이 없어 누르는 점검만 건너뛴다
+                if tab == "brief" and slot == "0811" and i == 0 and pg.locator("#screen [data-act=s4]").count():
                     pg.locator("#screen [data-act=s4]").first.click()
                     if not pg.locator("#sheet [data-s4]").count(): errs.append("종목 시트가 안 열림")
                     pg.locator("#sheet .s4-btns [data-act=stock]").last.click()

@@ -37,8 +37,9 @@ def _cal():
         if not p.exists():
             return None
         spec = importlib.util.spec_from_file_location("special_days", p)
-        _CAL = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_CAL)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)          # 12/26: 다 불러온 뒤에 넣는다(동시 요청이 빈 모듈을 보고 AttributeError가 나던 문제)
+        _CAL = mod
     return _CAL
 TITLES = {"first_day": "새해 첫 거래일: 정규장 10:00 개장", "exam_day": "수능일: 정규장 10:00 개장", "krx_closed": "한국 증시 휴장",
           "us_closed": "밤사이 미국 증시 휴장", "us_early_close": "밤사이 미국 증시 조기 마감", "us_multi": "연휴 뒤 첫 거래일"}
@@ -254,6 +255,10 @@ def live_feed(n: int = 40) -> dict:
 # 기준: 한국 아침 T에는 T보다 앞선 날짜의 마지막 미국 거래일 종가를 쓴다(미국 장 마감 = 한국 06:00, 장 전 자료만).
 US_CACHE = CACHE / "us_market.json"
 US_SYMS = [("US500", "S&P 500"), ("IXIC", "나스닥"), ("DJI", "다우"), ("USD/KRW", "환율")]
+# 12/26 원래 버전(web/orig) 지표 카드 4개: 국내 주식 보유자가 장 전에 보는 순서(기술주 → 반도체 → 환율 → 금리).
+# 위 칩 목록(다른 화면이 씀)은 그대로 두고 받는 종목만 합친다. 단위: pct = 전날 대비 %, bp = 금리 차이(%p × 100)
+CARD_SYMS = [("IXIC", "나스닥", "pct"), ("^SOX", "필라델피아 반도체", "pct"), ("USD/KRW", "원/달러 환율", "pct"), ("US10YT", "미국 10년물 금리", "bp")]
+SPARK_N = 20                                                # 카드의 작은 선: 최근 20거래일 종가
 
 
 def fetch_us_market(days: int = 120) -> str:
@@ -265,7 +270,8 @@ def fetch_us_market(days: int = 120) -> str:
         pass
     start = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     series, got = {}, []
-    for sym, _ in US_SYMS:
+    syms = list(dict.fromkeys([s for s, _ in US_SYMS] + [s for s, _, _ in CARD_SYMS]))
+    for sym in syms:
         rows = dict(old.get(sym, []))
         try:
             df = fdr.DataReader(sym, start)
@@ -276,7 +282,16 @@ def fetch_us_market(days: int = 120) -> str:
         series[sym] = sorted(rows.items())
     CACHE.mkdir(exist_ok=True)
     US_CACHE.write_text(json.dumps(dict(fetched_at=dt.datetime.now(KST).isoformat(timespec="seconds"), series=series)))
-    return f"미국 시장 칩 받기: {len(got)}/{len(US_SYMS)}개"
+    return f"미국 시장 칩·지표 받기: {len(got)}/{len(syms)}개"
+
+
+def _us_rows(series: dict, sym: str, T: str) -> list:
+    """T 아침에 아는 값(T보다 앞선 날짜). 환율은 주말·미국 휴장일에도 행이 있어서 미국 장이 열린 날만 남긴다(12/26: 월요일에 토·일 행끼리 비교하던 문제)."""
+    rows = [r for r in series.get(sym, []) if r[0] < T and r[1] == r[1]]      # r[1] == r[1]: NaN 제외
+    if sym == "USD/KRW":
+        opened = {d for d, _ in series.get("US500", [])}
+        rows = [r for r in rows if r[0] in opened] if opened else [r for r in rows if dt.date(int(r[0][:4]), int(r[0][4:6]), int(r[0][6:])).weekday() < 5]
+    return rows
 
 
 def us_market(T: str) -> dict | None:
@@ -286,7 +301,7 @@ def us_market(T: str) -> dict | None:
         return None
     items, asof = [], None
     for sym, name in US_SYMS:
-        rows = [r for r in series.get(sym, []) if r[0] < T][-2:]
+        rows = _us_rows(series, sym, T)[-2:]
         if len(rows) < 2:
             continue
         (d0, c0), (d1, c1) = rows
@@ -297,3 +312,24 @@ def us_market(T: str) -> dict | None:
         return None
     note = f"{int(asof[4:6])}/{int(asof[6:])} 16:00 마감 (미 동부)" if asof else ""
     return dict(asof=asof, note=note, items=items)
+
+
+def us_cards(T: str) -> dict | None:
+    """원래 버전 지표 카드. 한국 아침 T에는 T보다 앞선 날짜의 값만 쓴다(us_market과 같은 기준). 값이 2개 미만인 지표는 뺀다."""
+    try:
+        series = json.loads(US_CACHE.read_text())["series"]
+    except (OSError, ValueError, KeyError):
+        return None
+    items = []
+    for sym, name, unit in CARD_SYMS:
+        rows = _us_rows(series, sym, T)[-(SPARK_N + 1):]
+        if len(rows) < 2:
+            continue
+        (d0, c0), (d1, c1) = rows[-2], rows[-1]
+        chg = round((c1 - c0) * 100, 1) if unit == "bp" else round(c1 / c0 - 1, 6)
+        items.append(dict(k=name, sym=sym, unit=unit, v=c1, chg=chg, d=d1, prev_d=d0, spark=[c for _, c in rows[-SPARK_N:]]))
+    if not items:
+        return None
+    ds = sorted({it["d"] for it in items if it["sym"] != "USD/KRW"})
+    asof = ds[-1] if ds else items[0]["d"]
+    return dict(asof=asof, note=f"미국 {int(asof[4:6])}/{int(asof[6:])} 마감 기준 · 전날 대비", items=items)

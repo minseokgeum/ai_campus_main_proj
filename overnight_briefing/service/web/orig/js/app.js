@@ -1,5 +1,5 @@
 // 상태·그리기·누르기. 금액 계산은 '수량 × 어제 종가 × 등락률' 하나뿐이고, 나머지 숫자는 서버가 준 그대로 보여 준다.
-import { esc, tone, pct2, won, num, man, tick, priceShort, I, MASK } from "./fmt.js";
+import { esc, tone, pct2, won, num, man, tick, priceShort, I, MASK, tradeAmt, dayWord } from "./fmt.js";
 const API = "../api";   // 원래 버전은 /orig/ 아래에서 열린다
 import { bindBands, domain } from "./band.js";
 import * as V from "./screens.js";
@@ -27,7 +27,7 @@ function model() {
       ? { ...original, H: original.nxt_g, H0730: original.H } : original;
     const q = S.qty[key(h.code)] ?? h.q, value = q * s.pc;
     let pin = S.pin[key(h.code)]; if (S.live && S.live.code === h.code) pin = S.live.v;
-    return { s, h, q, value, pin, changed: q !== h.q, Hamt: value * s.H, lo: value * s.b80[0], hi: value * s.b80[1], yAmt: showAct && s.y != null ? value * s.y : null };
+    return { s, h, q, value, pin, changed: q !== h.q, Hamt: s !== original ? tradeAmt(q, s.pc, s.H) : value * s.H, lo: value * s.b80[0], hi: value * s.b80[1], yAmt: showAct && s.y != null ? tradeAmt(q, s.pc, s.y) : null };
   }).sort((a, b) => b.h.q * b.s.pc - a.h.q * a.s.pc);
   const sum = (f) => rows.reduce((a, r) => a + f(r), 0);
   const vals = rows.flatMap((r) => [r.s.b80[0], r.s.b80[1], r.s.H, r.s.H0730, S.slot !== "0730" && !showAct ? r.s.nxt_g : null, showAct ? r.s.y : null, S.pin[key(r.s.code)]]).filter((v) => v != null);
@@ -122,11 +122,11 @@ const render = (keep) => { renderShell(); renderScreen(keep); saveHash(); };
 function patchRow(code) {                      // 수량·가정 시가가 바뀔 때 그 줄과 맨 위 숫자만 고친다(누르고 있는 단추가 사라지지 않게)
   const m = model(), r = m.rows.find((x) => x.s.code === code), el = $(`[data-row="${code}"]`);
   if (r && el) {
-    const v = r.pin != null ? r.pin : r.s.H, amt = r.value * v, f = (k) => $(`[data-f="${k}"]`, el);
+    const { v, amt, word } = V.rowPrice(r, m), f = (k) => $(`[data-f="${k}"]`, el);
     const watch = r.q === 0 && r.h.q === 0;
     f("amt").textContent = watch ? "관심" : won(amt); f("amt").className = "num " + (watch ? "" : tone(amt));
     f("pct").textContent = (r.pin != null ? "가정 " : "") + pct2(v);
-    f("sub").innerHTML = `어제 ${priceShort(r.s.pc)}원 ${I.sm} ${r.pin != null ? "가정" : "예상"} ${priceShort(tick(r.s.pc * (1 + v)))}원`;
+    f("sub").innerHTML = `${dayWord(r.s.pc_date, S.day.T)} ${priceShort(r.s.pc)}원 ${I.sm} ${word} ${priceShort(tick(r.s.pc * (1 + v)))}원`;
     f("q").textContent = num(r.q); f("range").textContent = r.q === 0 ? "수량을 넣으면 보여요" : `${man(r.lo)} ~ ${man(r.hi)}`;
     f("was").hidden = !r.changed; if (r.changed) f("was").textContent = `잔고 ${num(r.h.q)}주에서 바꿔 보는 중`;
     $("[data-stepper]", el).classList.toggle("changed", r.changed); $('[data-step="-1"]', el).disabled = r.q <= 0;

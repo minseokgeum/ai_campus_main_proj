@@ -50,7 +50,8 @@ with sync_playwright() as p:
                     continue
                 txt = pg.inner_text("#screen")
                 n += 1
-                if tab == "brief" and slot == "0811" and i == 0:
+                # 12/26: 예측이 없는 날(선물 만기 다음 날)은 종목 단추가 없어 누르는 점검만 건너뛴다(글자 점검은 그대로)
+                if tab == "brief" and slot == "0811" and i == 0 and pg.locator("#screen [data-act=stock]").count():
                     pg.locator("#screen [data-act=stock]").first.click()
                     if not pg.locator("#sheet .tbl").count(): errs.append("종목 창이 안 열림")
                     pg.keyboard.press("Escape")
@@ -66,6 +67,14 @@ with sync_playwright() as p:
                     if not pg.locator("[data-act=unpin]").count(): errs.append("띠를 눌러도 가정이 안 남음")
                     pg.locator("[data-act=reset]").click()
                     if pg.inner_text("#hero .big") != before: errs.append("되돌리기 뒤 합계가 다름")
+                # 12/26: 9시 탭 종목 줄은 예상가가 아니라 실제 시작가여야 한다(예상가가 나와 시초가로 잘못 읽힌 일). 가격은 '기준 종가 × (1 + 등락률)'을 호가로 맞춘 값
+                if slot == "0900" and tab == "brief" and a != "U" and d.get("has_open"):
+                    odd = pg.evaluate("""async ([T, id]) => {
+                      const f = await import('/orig/js/fmt.js');
+                      const r = await fetch('/api/portfolio', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({T, account_id: id})}).then(x => x.json());
+                      return [...document.querySelectorAll('#screen .stock')].map(e => { const s = r.stocks[e.dataset.row], t = e.querySelector('[data-f=sub]').textContent;
+                        return !s || s.y == null || (t.includes('시작가 ' + f.priceShort(f.tick(s.pc * (1 + s.y)))) && !t.includes('예상')) ? null : s.name + ': ' + t; }).filter(Boolean); }""", [d["T"], a])
+                    if odd: errs.append("9시 줄이 실제 시작가가 아님 " + odd[0])
                 if a == "U" and tab == "brief" and slot == "0811" and not txt.count("SK하이닉스"):
                     errs.append("내 잔고 종목이 브리핑에 안 나옴")
                 if a == "U" and tab == "brief" and slot == "0811" and "예상 없음" not in txt:
@@ -95,10 +104,11 @@ with sync_playwright() as p:
     for k in ("money", "check", "news"):
         if not pg.locator(f"#firstlook .l3[data-k={k}]").count(): errs.append(f"먼저 확인할 것 칸 없음: {k}")
     if not pg.locator("#hero .share").count(): errs.append("몫 헤드라인이 없음")
-    # 11/22: 첫 화면 순서 — 내 계좌 카드 → 먼저 확인할 것 → 내 종목 → 밤사이 시장(시장 이야기가 내 계좌보다 앞에 오면 안 됨)
+    # 11/22 → 12/26 나은 요청: 첫 화면 순서 — 내 계좌 카드 → 밤사이 시장(지표 카드·야간선물) → 먼저 확인할 것 → 내 종목. 시장 이야기가 내 계좌보다 앞에 오면 안 됨
     order = pg.evaluate("""() => { const y = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect().top + scrollY : null; };
       const mk = [...document.querySelectorAll('#screen .sec-h h2')].find((h) => h.textContent === '밤사이 시장');
-      return [y('#hero'), y('#firstlook'), y('#screen [data-row]'), mk ? mk.getBoundingClientRect().top + scrollY : null]; }""")
+      return [y('#hero'), mk ? mk.getBoundingClientRect().top + scrollY : null, y('#firstlook'), y('#screen [data-row]')]; }""")
+    if not pg.locator("#screen .idx-grid .idx").count(): errs.append("지표 카드가 없음")
     if None in order or order != sorted(order): errs.append(f"첫 화면 순서가 다름: {order}")
     pg.locator("#hero .eye").click()
     if "••••" not in pg.inner_text("#hero .big"): errs.append("금액 가리기가 안 됨")

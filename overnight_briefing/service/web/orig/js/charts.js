@@ -16,6 +16,15 @@ export function spark(night, w = 128, h = 46) {
   <path d="${path(xy)}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${end[0]}" cy="${end[1]}" r="3" fill="${c}" stroke="${css("card")}" stroke-width="1.5"/></svg>`;
 }
 
+/** 지표 카드의 작은 선(최근 종가 20개). tn = "up" | "down" | "flat" (화면 숫자와 같은 색) */
+export function miniLine(vals, tn, w = 64, h = 26) {
+  if (!vals || vals.length < 2) return "";
+  const lo = Math.min(...vals), hi = Math.max(...vals), pad = 3;
+  const X = (i) => pad + (i / (vals.length - 1)) * (w - 2 * pad), Y = (v) => pad + (1 - (v - lo) / (hi - lo || 1)) * (h - 2 * pad);
+  const xy = vals.map((v, i) => [X(i), Y(v)]), c = css(tn || "flat"), end = xy[xy.length - 1];
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${path(xy)}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${end[0].toFixed(1)}" cy="${end[1].toFixed(1)}" r="2.2" fill="${c}"/></svg>`;
+}
+
 /** 밤사이 흐름: 야간선물 등락률 선 + 15분 기사 수 막대 + 이어진 기사 표식. 반환 {html, bind(el, onPick)} */
 export function nightChart(night, news) {
   const W = 362, H = 262, L = 6, R = 46, T = 14, PH = 150, GAP = 44, BH = 40;
@@ -77,6 +86,7 @@ export function nightChart(night, news) {
 /** 최근 거래일마다 내 종목이 범위 안에 든 비율 */
 export function recordBars(daily, T, freeze = "20261103") {
   const d = daily.filter((x) => x.cov != null), W = 350, H = 132, L = 4, R = 30, Tp = 8, PH = 96;
+  if (!d.length) return "";                                   // 12/26: 채점된 날이 하나도 없으면(예측 없는 날만 남은 구간) 그리지 않는다
   const bw = (W - L - R) / d.length, Y = (v) => Tp + (1 - v / 100) * PH;
   const bars = d.map((x, i) => `<rect x="${L + i * bw + 1.5}" y="${Y(Math.max(x.cov, 2))}" width="${bw - 3}" height="${PH - (Y(Math.max(x.cov, 2)) - Tp)}" rx="2.5" fill="${x.T === T ? css("ink") : x.T >= freeze ? css("mute") : css("line")}"><title>${dlabel(x.T)} ${x.cov}%</title></rect>`).join("");
   const lab = [0, Math.floor(d.length / 2), d.length - 1].map((i, k) => `<text x="${L + i * bw + bw / 2}" y="${Tp + PH + 15}" font-size="10.5" fill="${css("mute")}" text-anchor="${k === 0 ? "start" : k === 2 ? "end" : "middle"}">${dlabel(d[i].T).replace(/\(.+/, "")}</text>`).join("");

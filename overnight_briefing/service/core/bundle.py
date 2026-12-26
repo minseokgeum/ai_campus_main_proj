@@ -9,6 +9,7 @@ pandas가 필요하므로 이 모듈은 로컬(라이브)에서만 쓴다. 배�
 from __future__ import annotations
 from core.trust08 import t08 as _t08
 
+import datetime as dt
 import hashlib
 import importlib.util
 import json
@@ -209,13 +210,40 @@ def _evening(T: str) -> dict:
         return {}
 
 
+def _last_close(T: str) -> dict:
+    """그날 15:30 공식 종가. build_forward_days.py가 마지막 거래일 것만 남긴다. T의 종가일 때만 쓴다(12/26: 장 마감 뒤에도 하루 전 종가를 '어제 종가'로 보여 주던 문제)."""
+    f = DATA_ROOT / "model" / "last_close.json"
+    try:
+        v = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        return v.get("close") or {} if v.get("date") == T else {}
+    except Exception:
+        return {}
+
+
+def _no_pred(c8: dict, c7: dict) -> str | None:
+    """12/26: 카드가 예측을 만들지 않은 날(status=data_not_ready)의 화면 문구. 그 밤이 선물 만기일(3·6·9·12월 둘째 목요일)이면
+    연구 카드의 '원인 미확인' 대신 확인된 이유를 쓴다(E82: 모델이 만기일 밤까지 만기 월물을 배정해 그 밤 야간선물 값이 비는 설계)."""
+    c = c8 if c8.get("status") == "data_not_ready" else c7 if c7.get("status") == "data_not_ready" else None
+    if not c:
+        return None
+    D = str(c.get("D") or "")
+    if len(D) == 8:
+        night = dt.date(int(D[:4]), int(D[4:6]), int(D[6:]))
+        if night.month % 3 == 0 and night.weekday() == 3 and 8 <= night.day <= 14:
+            return f"어젯밤({night.month}/{night.day})은 코스피200 선물 만기일이라 모델이 쓰는 야간선물 값이 없어요. 그래서 오늘은 예상 가격대를 만들지 않았어요."
+    return c.get("reason_text") or "필요한 야간 자료가 없어 오늘은 예상 가격대를 만들지 않았어요."
+
+
 def day(T: str) -> dict:
     d = D.day(T)
     c8, c7 = d.get("card_0811") or d["card_0730"], d.get("card_0730") or d["card_0811"]
     src = d.get("source") or {}
     uni = _universe(c8, c7)
     eve = _evening(T)
+    last = _last_close(T)
     for code, v in uni.items():
+        if code in last:
+            v["last"] = [last[code], T]      # 장이 끝난 뒤 '준비 중' 화면이 쓰는 그날 종가
         e = eve.get(code)
         v["eve"] = dict(r=_f(e["r"]), at=e.get("at")) if e and e.get("r") is not None else None
     news, seg = _news(T)
@@ -241,7 +269,7 @@ def day(T: str) -> dict:
         news_meta=dict(line=D.news_record_line(T), articles=(rec or {}).get("counts", {}).get("articles"),
                        before_open=(rec or {}).get("before_open"), issued=((rec or {}).get("issued_at") or "")[11:16]),
         macro=[] if macro is None else [dict(time=r.time, headline=r.headline) for r in macro[macro["T"] == T].itertuples()][:40],
-        night=_night(T), events=ev, brief=brief, pipeline=X.pipeline_status(T, brief), special=X.special(T), us_market=X.us_market(T),
+        night=_night(T), events=ev, brief=brief, pipeline=X.pipeline_status(T, brief), special=X.special(T), us_market=X.us_market(T), us_cards=X.us_cards(T), no_pred=_no_pred(c8, c7),
         forward=None if not fw else dict(after=fw[0].get("after_freeze"), prov=fw[0].get("prov_days", []),
                                          per_day=[p for p in fw[0]["per_day"] if p["T"] <= T][-8:]))
 

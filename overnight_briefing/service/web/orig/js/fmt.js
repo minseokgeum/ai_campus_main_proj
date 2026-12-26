@@ -30,6 +30,10 @@ export const tick = (p) => {                       // 호가 단위로 맞춘 �
   const u = p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000;
   return Math.round(p / u) * u;
 };
+/** 실제로 거래된 가격(08:10 체결가·9시 시가)의 금액: 등락률은 소수 6자리로 반올림돼 있어서 원 단위 가격으로 되돌린 뒤 뺀다 */
+export const tradeAmt = (q, pc, v) => q * (tick(pc * (1 + v)) - pc);
+/** 기준 종가의 날: 화면 날짜 바로 전날이면 '어제', 주말·휴장을 건너뛰었으면 '12/18(금)' */
+export const dayWord = (D, T) => { if (!D || !T) return "어제"; const t = (x) => Date.UTC(+x.slice(0, 4), +x.slice(4, 6) - 1, +x.slice(6)); return t(T) - t(D) === 864e5 ? "어제" : dlabel(D); };
 export const dlabel = (T) => { const d = new Date(+T.slice(0, 4), +T.slice(4, 6) - 1, +T.slice(6)); return `${d.getMonth() + 1}/${d.getDate()}(${"일월화수목금토"[d.getDay()]})`; };
 const HUES = [212, 262, 338, 18, 150, 190, 42, 286];
 export const avatar = (code, name) => `<span class="avatar" style="background:hsl(${HUES[[...code].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length]} 52% 46%)">${esc(name.replace(/^(HD|LS|SK|KB|LG|GS|KT)/, "").trim().slice(0, 1) || name.slice(0, 1))}</span>`;
