@@ -92,7 +92,7 @@ ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 <!--doc-tabs--><style>.doc-tabs{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;max-width:1240px;margin:0 auto;padding:10px 16px 0;border-bottom:1px solid rgba(127,127,127,.28);font:500 13.5px/1.4 'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;box-sizing:border-box}.doc-tabs .lbl{font-size:12px;opacity:.6;margin-right:6px;font-weight:600}.doc-tabs a{color:inherit;opacity:.72;text-decoration:none;padding:6px 11px;border:1px solid transparent;border-bottom:none;border-radius:7px 7px 0 0;white-space:nowrap}.doc-tabs a:hover,.doc-tabs a:focus-visible{opacity:1;background:rgba(127,127,127,.12);outline:none}.doc-tabs a[aria-current=page]{opacity:1;font-weight:700;border-color:rgba(127,127,127,.35);background:rgba(127,127,127,.10);margin-bottom:-1px}@media (max-width:640px){.doc-tabs{flex-wrap:nowrap;overflow-x:auto}}</style><nav class="doc-tabs" aria-label="4Digit 문서"><span class="lbl">4Digit 문서</span><a href="https://claude.ai/artifact/LpngQ4G3NiYsS64Wqacdpy">서비스 아키텍처</a><a href="https://claude.ai/artifact/Vv3mg9oe9btMbMMK6rUpX2">기술 명세서</a><a href="https://claude.ai/artifact/4FpcMwsa9hdfDspMV39eX6">모델 설계서 v2</a><a href="https://claude.ai/artifact/LEWyJddNaxaJLBE2wVwE7B">모델 설계서 v1(복구본)</a><a href="https://claude.ai/artifact/Aw3f9Xybh7VxJDmm7GBSWB" aria-current="page">실험 장부</a><a href="https://claude.ai/artifact/4iUdJBghgbsrMjtEPnc3Jc">아침 카드 목업</a><a href="https://claude.ai/artifact/V279BdWYUC831ACwp591ib">코드 함수 사전</a><a href="https://claude.ai/artifact/PNWZ2kixaUEK8xCYtAp12y">숙지용 모델 노트</a></nav><!--/doc-tabs-->
 <div class="wrap">
 <header class="top">
-  <div class="eyebrow">FDS B조 · overnight_backtest · 2026-12-26 기준 · E110까지(E100 매일 기록은 12/24까지, 전일 종가 13일 정정)</div>
+  <div class="eyebrow">FDS B조 · overnight_backtest · 2026-12-26 기준 · E111까지(E100 매일 기록은 12/24까지, 전일 종가 13일 정정)</div>
   <h1>야간선물 실험 장부</h1>
   <p><b>2026-11-25 알림.</b> 아침 예상(노란띠) 공개 시각을 07:30에서 06:30으로 옮겼다(뉴스 브리핑과 같은 시각). 이 장부 본문의 "07:30"은 기록 당시의 표기이고, 첫 카드(칸 이름 <code>0730</code>)를 뜻한다.</p>
   <p class="lead">06:00 코스피200 야간선물로 그날 시가를 계산하는 작업에서 해 본 실험을 전부 한 형식으로 적었어요. 실험마다 질문, 기준을 정한 때, 자료, 계산식, 판정 기준, 결과, 판정, 한계, 다시 돌리는 명령이 같은 순서로 있어요. 숫자는 모두 2026-10-27 밤 데이터 교정 뒤 값이에요.</p>
@@ -223,6 +223,7 @@ ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
       <tr><td><a href="#e108">E108</a></td><td>11월 25일에 정한 8시 11분 화면 규칙이 그 뒤 20거래일(11/26~12/24)에도 맞았나</td><td>장전 거래로 고친 2차 예상이 처음 예상보다 실제 시가에 가까웠다(평균 오차 0.992 → 0.785%p, 20일 중 17일). 믿을 정도 '높음' 종목 96.6%가 장전 방향대로 열렸다. '7시 30분 예상과 크게 달라짐' 알림 종목은 58%가 처음 예상 범위 밖에서 열렸다(12/26 정정. 정정 전 1.039 → 0.791%p, 18일, 98.4%, 67%)</td><td><span class="chip ok">세 기준 통과</span></td></tr>
       <tr><td><a href="#e109">E109</a></td><td>처음 예상(7시 30분)이 빗나가는 이유 탐색</td><td>처음 예상은 야간선물 움직임을 실제보다 크게 잡는다(실제 시가는 재생 0.80배·확정 뒤 0.86배, 확정 뒤에는 오른 밤에 더 과함). 범위 안 비율은 11/3~11/25 79.3%, 11/26~12/24 86.5%다. 계좌 범위는 큰 밤 74.5%, 조용한 밤 76.7%다. 장전 거래 없는 종목에 다른 종목들의 장전 움직임을 더하면 8시 11분 오차가 10% 줄었다(1.315 → 1.187%p). 12/26 정정이고, 정정 전은 확정 뒤 0.73배, 76.3%, 89.4%, 큰 밤 69.1%, 조용한 밤 90.0%, 17%(1.473 → 1.222%p)다</td><td><span class="chip ph">사후 탐색</span></td></tr>
       <tr><td><a href="#e110">E110</a></td><td>장전 거래 없는 종목도 다른 종목들의 장전 움직임으로 8시 11분 예상 고치기(2027년 1월부터 확인)</td><td>2027-01-04 이후 20거래일로만 판정한다. 오차가 줄고, 나아진 날이 절반을 넘고, 우연이 아니어야(날짜 단위 부트스트랩 하한 &gt; 0) 채택 후보로 올린다</td><td><span class="chip go">등록 · 자료 쌓는 중</span></td></tr>
+      <tr><td><a href="#e111">E111</a></td><td>7시 30분 예상의 200종목 공통 몫을 0.8배로 줄이기(2027-01-05부터 확인)</td><td>415거래일이 쌓인 날 한 번 판정한다. 규칙을 고른 기간 245일에서는 시가 평균 절대오차가 1.378 → 1.335%p로 줄었다</td><td><span class="chip go">등록 · 자료 쌓는 중</span></td></tr>
     </tbody>
   </table></div>
   <div class="note">
@@ -399,13 +400,21 @@ ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
       <tr><td>Q4 장전 거래 없는 종목에 같은 날 거래 있는 종목의 평균(g − H)을 k배 더하기</td><td>k = 1.0에서 거래 없는 종목 오차 1.553 → 1.347%p(6,870종목-날). 이 중 1,123종목-날은 장전 체결이 있던 행이고, 빼고 다시 고르면 k = 1.1에서 1.523 → 1.323%p(7,109종목-날, 12/26 정정)</td><td>k = 1.0 적용 1.473 → 1.222%p(1,192종목-날, 36일 중 26일 개선)</td></tr>
     </table></div>
     <p><b>해석.</b> ① H는 야간선물 움직임을 시가보다 크게 옮긴다. 기울기가 0.8 안팎이라, '전일 종가 그대로'가 H보다 나은 날이 생기는 이유의 상당 부분이 여기에 있다. 확정 뒤에는 오른 밤이 특히 덜 옮겨 갔다(재생에서는 부호 차이가 작다). 08:10 장전 가격(2차 예측)이 이 어긋남의 대부분을 잡는다(E108). ② 띠 폭은 지난 오차를 따라가 변동이 바뀌는 달에 늦는다. 11월엔 좁고 12월엔 넓었다. 그 밤 등락 폭은 재생에서 덧붙는 설명력이 작다. ③ 계좌 범위의 약점은 조용한 밤이 아니라 시장 전체가 한쪽으로 다르게 열리는 큰 밤으로 옮겨 갔다(E85와 같은 구조). ④ 장전 거래가 없는 종목(하루 약 30종목)의 08:11 예측은 거래 있는 종목들이 보여 주는 시장 공통 어긋남을 빌려 오면 나아진다. 가장 쓸 만한 후보다.</p>
-    <p><b>다음.</b> ④는 2027년 1월 이후 날짜로만 확인하는 계약을 남겼다(E110). 1차 예측의 공통 몫 0.7배는 띠를 새 중심으로 다시 맞춰야 해서 별도 실험이 필요하다. 띠 폭을 그 밤 변동에 맞추는 안은 근거가 약해 뒤로 둔다.</p>
+    <p><b>다음.</b> ④는 2027년 1월 이후 날짜로만 확인하는 계약을 남겼다(E110). 1차 예측의 공통 몫 0.7배는 띠를 새 중심으로 다시 맞춰야 해서 별도 실험이 필요하다. (12/26: 0.8배로 E111에 등록) 띠 폭을 그 밤 변동에 맞추는 안은 근거가 약해 뒤로 둔다.</p>
     <p><b>한계.</b> 확정 뒤 37일은 독립 관측이 날 수에 가깝고 오른 밤 21일·큰 밤 11일로 작다. Q1 기울기는 날짜 평균의 회귀라 종목별 민감도 차이는 보지 않는다. 장전 가격 13일분은 장 마감 뒤 받은 값이다.</p>
     <p><code>research/overnight_backtest/.venv/bin/python workbench/e109_explore.py</code> → <code>runs/claude_e109_r1/e109.json</code></p>
   </article>
 </section>
 
 <section aria-labelledby="e110-title">
+  <article class="card" id="e111">
+    <header><span class="id">E111</span><h2 id="e111-title">7시 30분 예상의 200종목 공통 몫을 0.8배로, 2027-01-05 이후 415거래일: 결과 전 등록</h2></header>
+    <p class="note"><b>쉽게 말하면.</b> 7시 30분 예상에서 그날 200종목의 평균 예상 등락률을 20% 줄이는 규칙을 2027년 1월 5일 이후 자료로만 판정한다. E109에서 실제 시가의 날짜 평균이 예상의 0.80배(과거 재생 215일)였던 데서 나온 후보다. 규칙을 고른 기간(2025-10-20~2026-10-30, 245일)에서는 시가 평균 절대오차가 1.378 → 1.335%p로 줄었고, 95% 구간은 0.024~0.062%p다. 줄어든 폭이 날마다의 흔들림에 비해 작아서 판정에 415거래일이 든다.</p>
+    <p class="note"><b>등록(2026-12-26 KST) · 결과 전.</b> 계약 <code>workbench/protocol_e111_common_shrink.json</code>. 규칙: H′ = H − 0.2 × Hbar, Hbar는 그날 06:00에 H가 있는 200종목 전체의 H 평균. 80% 범위는 중심만 H′로 옮기고 폭은 그대로 둔다. 기준: 415거래일이 쌓인 날 한 번, 평균 절대오차 개선의 평균이 0보다 크고 양쪽 p가 0.05 이하이며, 나아진 날이 과반이고, 범위의 구간점수가 나빠지지 않고 포함률이 75~85%이며 야간선물 0.5% 미만인 날의 포함률이 지금보다 2%p 넘게 낮지 않으면 채택 후보로 올린다. 하나라도 못 미치면 '미달'로 적고 배율을 다시 고르지 않는다. 08:11의 2차 예측은 그대로다.</p>
+    <div class="tbl"><table><tr><th>규칙을 고른 기간의 값</th><th>날</th><th>지금</th><th>새 규칙</th><th>차이 [95% 구간]</th></tr><tr><td>시가 평균 절대오차(%p)</td><td>245</td><td>1.378</td><td>1.335</td><td>+0.043 [0.024, 0.062]</td></tr><tr><td>야간선물 2% 이상 오른 날</td><td>43</td><td></td><td></td><td>+0.175 [0.099, 0.250]</td></tr><tr><td>야간선물 2% 이상 내린 날</td><td>34</td><td></td><td></td><td>+0.007 [−0.075, 0.089]</td></tr><tr><td>9/14 뒤</td><td>30</td><td></td><td></td><td>+0.030 [−0.007, 0.066]</td></tr><tr><td>80% 범위 구간점수(%p)</td><td>218</td><td></td><td></td><td>+0.059 [−0.026, 0.145]</td></tr><tr><td>80% 범위 안 비율(%)</td><td>218</td><td>79.6</td><td>80.9</td><td></td></tr></table></div>
+    <p><b>넣지 않은 것.</b> 전날 종가 단일가에서 튄 몫을 빼는 보정은 159일에서 0.0036%p를 더 줄였지만, 저녁마다 15:19 가격을 따로 받아야 해서 뺐다. 앞선 20일로 폭을 다시 맞추는 방식은 야간선물 0.5% 미만 29일의 포함률을 2.06%p 낮춰서 쓰지 않는다.</p>
+    <p><code>.venv/bin/python workbench/e111_score.py</code></p>
+  </article>
   <article class="card" id="e110">
     <header><span class="id">E110</span><h2 id="e110-title">장전 거래가 없는 종목의 8시 11분 예상 보정, 2027-01-04 이후 20거래일: 결과 전 등록</h2></header>
     <p class="note"><b>쉽게 말하면.</b> 장전 거래가 없는 종목의 8시 11분 예상을 고치는 규칙은 2027년 1월 4일 이후 20거래일로만 판정한다. 이 종목들(하루 약 30개)은 지금 8시 11분에도 7시 30분 예상을 그대로 쓴다. 새 규칙은 같은 날 장전 거래가 있는 종목들의 장전 가격이 7시 30분 예상보다 평균 얼마나 높거나 낮은지를 구해, 거래가 없는 종목의 예상에 그대로 더한다. 확정 뒤 기록에서는 오차가 17%(12/26 정정 10%) 줄었지만, 이미 본 기록이라 판정에는 쓰지 않는다.</p>
